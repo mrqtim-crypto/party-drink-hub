@@ -1,0 +1,38 @@
+{
+  "name": "party-drink-hub",
+  "version": "1.0.0",
+  "description": "微醺派對屋 - 手機優化 QR Code 即時連線多人喝酒與派對遊戲合輯（含龐大美食跨界神配對《誰是臥底》、《誰是最後一個》、《踩地雷酒杯》、《少數派喝》）",
+  "main": "server/index.js",
+  "scripts": {
+    "dev": "concurrently \"node server/index.js\" \"vite\"",
+    "build": "vite build",
+    "start": "node server/index.js"
+  },
+  "keywords": [
+    "party-game",
+    "drinking-game",
+    "socket.io",
+    "multiplayer",
+    "undercover",
+    "qrcode",
+    "mobile"
+  ],
+  "license": "MIT",
+  "dependencies": {
+    "cors": "^2.8.5",
+    "express": "^5.1.0",
+    "qrcode": "^1.5.4",
+    "socket.io": "^4.8.1"
+  },
+  "devDependencies": {
+    "@tailwindcss/vite": "^4.1.0",
+    "@vitejs/plugin-react": "^4.4.1",
+    "concurrently": "^9.1.2",
+    "lucide-react": "^0.511.0",
+    "react": "^19.1.0",
+    "react-dom": "^19.1.0",
+    "socket.io-client": "^4.8.1",
+    "tailwindcss": "^4.1.0",
+    "vite": "^6.3.5"
+  }
+}
