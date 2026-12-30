@@ -10,7 +10,7 @@ import {
   SlidersHorizontal,
 } from 'lucide-react';
 import { FOOD_WORD_BANK, FOOD_CATEGORIES } from './game/undercoverFood';
-import { AVATARS } from './game/undercoverEngine';
+import { AVATARS, MAX_PLAYERS, getMaxSpyCount } from './game/undercoverEngine';
 import {
   partyClient,
   getOrCreatePlayerId,
@@ -152,25 +152,25 @@ export default function App() {
   };
 
   // ==========================================
-  // 畫面一：首頁（開房 / 掃 QR 加入）
+  // 畫面一：首頁（手機單手優化）
   // ==========================================
   if (!room) {
     return (
-      <div className="min-h-[100dvh] flex flex-col justify-center px-4 py-8 max-w-md mx-auto">
-        <div className="text-center mb-6">
-          <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-amber-500/20 border border-amber-400/35 text-amber-200 text-xs font-bold mb-3">
+      <div className="min-h-[100dvh] flex flex-col justify-center px-4 py-6 max-w-md mx-auto safe-top safe-bottom">
+        <div className="text-center mb-5">
+          <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-amber-500/20 border border-amber-400/35 text-amber-200 text-xs font-bold mb-2.5">
             <Utensils className="w-3.5 h-3.5" />
-            <span>收錄 {FOOD_WORD_BANK.length} 組美食跨界神配對</span>
+            <span>收錄 {FOOD_WORD_BANK.length.toLocaleString()} 組美食神配對 • 最多 {MAX_PLAYERS} 人</span>
           </div>
           <h1 className="text-4xl font-black tracking-tight bg-gradient-to-r from-amber-300 via-fuchsia-400 to-violet-300 bg-clip-text text-transparent">
             誰是臥底：美食局
           </h1>
-          <p className="text-sm text-white/60 mt-1.5">
-            掃 QR Code 免下載直接連，酒桌破冰神器 🍻
+          <p className="text-sm text-white/60 mt-1">
+            掃 QR Code 秒進房，面對面純發牌神器 🍻
           </p>
         </div>
 
-        <div className="rounded-3xl bg-[#16112b] border border-white/10 p-5 shadow-2xl space-y-5">
+        <div className="rounded-3xl bg-[#16112b] border border-white/10 p-5 shadow-2xl space-y-4">
           <div className="grid grid-cols-2 gap-2 p-1 rounded-2xl bg-black/40">
             <button
               type="button"
@@ -179,7 +179,7 @@ export default function App() {
                 setMode('create');
                 setError('');
               }}
-              className={`py-2.5 rounded-xl text-sm font-bold transition ${
+              className={`min-h-[44px] rounded-xl text-sm font-bold transition ${
                 mode === 'create' ? 'bg-fuchsia-600 text-white shadow' : 'text-white/60'
               }`}
             >
@@ -192,7 +192,7 @@ export default function App() {
                 setMode('join');
                 setError('');
               }}
-              className={`py-2.5 rounded-xl text-sm font-bold transition ${
+              className={`min-h-[44px] rounded-xl text-sm font-bold transition ${
                 mode === 'join' ? 'bg-amber-500 text-black shadow' : 'text-white/60'
               }`}
             >
@@ -210,7 +210,7 @@ export default function App() {
                   value={joinCode}
                   onChange={(e) => setJoinCode(e.target.value.toUpperCase())}
                   placeholder="例如：A8K2"
-                  className="w-full rounded-2xl bg-black/40 border border-white/15 px-4 py-3.5 text-center text-2xl font-black tracking-[0.35em] text-amber-300 placeholder:text-white/25 focus:outline-none focus:border-amber-400"
+                  className="w-full rounded-2xl bg-black/40 border border-white/15 px-4 py-3 text-center text-2xl font-black tracking-[0.35em] text-amber-300 placeholder:text-white/25 focus:outline-none focus:border-amber-400"
                 />
               </div>
             )}
@@ -223,7 +223,7 @@ export default function App() {
                 value={name}
                 onChange={(e) => setName(e.target.value)}
                 placeholder="輸入暱稱（最多 12 字）"
-                className="w-full rounded-2xl bg-black/40 border border-white/15 px-4 py-3.5 text-base font-bold text-white placeholder:text-white/30 focus:outline-none focus:border-fuchsia-400"
+                className="w-full rounded-2xl bg-black/40 border border-white/15 px-4 py-3 font-bold text-white placeholder:text-white/30 focus:outline-none focus:border-fuchsia-400"
               />
             </div>
 
@@ -259,7 +259,7 @@ export default function App() {
             <button
               type="submit"
               disabled={loading}
-              className={`w-full py-4 rounded-2xl font-black text-lg shadow-lg active:scale-95 transition flex items-center justify-center gap-2 disabled:opacity-60 ${
+              className={`w-full min-h-[54px] py-3.5 rounded-2xl font-black text-base shadow-lg active:scale-95 transition flex items-center justify-center gap-2 disabled:opacity-60 ${
                 mode === 'create'
                   ? 'bg-gradient-to-r from-fuchsia-600 to-violet-600 text-white'
                   : 'bg-gradient-to-r from-amber-400 to-orange-500 text-black'
@@ -277,7 +277,7 @@ export default function App() {
           </form>
         </div>
 
-        <p className="text-center text-[11px] text-white/35 mt-5">
+        <p className="text-center text-[11px] text-white/35 mt-4">
           零伺服器 P2P 即時連線 • 開房後請保持房主頁面開啟
         </p>
       </div>
@@ -288,16 +288,17 @@ export default function App() {
   // 畫面二：房間大廳 / 遊戲進行中
   // ==========================================
   const onlineCount = room.players.filter((p) => p.connected).length;
+  const maxSpyAllowed = getMaxSpyCount(Math.max(onlineCount, 3));
 
   return (
-    <div className="min-h-[100dvh] max-w-md mx-auto flex flex-col px-4 pt-3 safe-bottom">
+    <div className="min-h-[100dvh] max-w-md mx-auto flex flex-col px-4 safe-top safe-bottom">
       <header className="flex items-center justify-between gap-2 pb-3 mb-3 border-b border-white/10">
         <div className="flex items-center gap-2">
           {room.status === 'playing' && isHost && (
             <button
               onClick={handleReturnLobby}
-              className="p-2 rounded-xl bg-white/10 text-white/80 active:scale-95"
-              title="回大廳"
+              className="p-2.5 rounded-xl bg-white/10 text-white/80 active:scale-95"
+              title="回設定"
             >
               <ArrowLeft className="w-5 h-5" />
             </button>
@@ -307,7 +308,7 @@ export default function App() {
               sfx.tap();
               setShowQr(true);
             }}
-            className="flex items-center gap-2 px-3 py-1.5 rounded-xl bg-fuchsia-500/20 border border-fuchsia-400/40 active:scale-95"
+            className="flex items-center gap-2 px-3 py-2 rounded-xl bg-fuchsia-500/20 border border-fuchsia-400/40 active:scale-95"
           >
             <QrCode className="w-4 h-4 text-fuchsia-300" />
             <span className="font-black tracking-widest text-sm text-white">{room.code}</span>
@@ -315,13 +316,15 @@ export default function App() {
         </div>
 
         <div className="flex items-center gap-2">
-          <div className="flex items-center gap-1 text-xs font-bold text-white/70 bg-white/5 px-2.5 py-1.5 rounded-xl">
+          <div className="flex items-center gap-1 text-xs font-bold text-white/80 bg-white/8 px-2.5 py-2 rounded-xl">
             <Users className="w-3.5 h-3.5 text-amber-300" />
-            <span>{onlineCount} 人在線</span>
+            <span>
+              {onlineCount} / {MAX_PLAYERS} 人
+            </span>
           </div>
           <button
             onClick={handleLeaveRoom}
-            className="p-2 rounded-xl bg-white/5 text-white/60 hover:text-rose-300 active:scale-95"
+            className="p-2.5 rounded-xl bg-white/5 text-white/60 hover:text-rose-300 active:scale-95"
             title="離開房間"
           >
             <LogOut className="w-4 h-4" />
@@ -341,64 +344,88 @@ export default function App() {
         </div>
       )}
 
-      <main className="flex-1 pb-6">
+      <main className="flex-1 flex flex-col">
         {room.status === 'lobby' && (
-          <div className="space-y-4">
-            {/* QR Code 邀請卡 */}
-            <button
-              onClick={() => {
-                sfx.tap();
-                setShowQr(true);
-              }}
-              className="w-full rounded-2xl bg-gradient-to-r from-fuchsia-600/25 via-violet-600/25 to-amber-500/25 border border-fuchsia-400/35 p-4 flex items-center justify-between active:scale-[0.98] transition"
-            >
-              <div className="text-left">
-                <div className="font-black text-base text-white">點此展開 QR Code 揪朋友</div>
-                <div className="text-xs text-white/65 mt-0.5">
-                  任何手機一掃直接進房（房號 {room.code}）
-                </div>
-              </div>
-              <div className="w-11 h-11 rounded-xl bg-white text-[#0b0914] flex items-center justify-center shrink-0">
-                <QrCode className="w-6 h-6" />
-              </div>
-            </button>
-
-            {/* 房主開局設定面板 */}
-            <section className="rounded-3xl bg-gradient-to-b from-amber-500/15 to-[#16112b] border border-amber-400/35 p-4 space-y-4">
-              <div className="flex items-center justify-between">
-                <div className="flex items-center gap-2 font-black text-base text-amber-200">
-                  <SlidersHorizontal className="w-4 h-4" />
-                  <span>本局美食題庫與規則</span>
-                </div>
-                <span className="text-[11px] px-2.5 py-0.5 rounded-full bg-white/10 text-white/70">
-                  已玩 {room.usedCount || 0} / {FOOD_WORD_BANK.length} 題
-                </span>
-              </div>
-
-              {isHost ? (
-                <div className="space-y-3 text-sm">
-                  <div>
-                    <label className="block text-xs text-white/60 mb-1.5 font-semibold">
-                      美食分類（預設「跨界神配對」最燒腦）
-                    </label>
-                    <select
-                      value={category}
-                      onChange={(e) => setCategory(e.target.value)}
-                      className="w-full rounded-2xl bg-black/45 border border-white/15 px-3.5 py-3 text-white font-bold focus:outline-none focus:border-amber-400"
-                    >
-                      {FOOD_CATEGORIES.map((cat) => (
-                        <option key={cat} value={cat}>
-                          {cat}
-                        </option>
-                      ))}
-                    </select>
+          <div className="flex flex-col flex-1 justify-between gap-4">
+            <div className="space-y-3.5">
+              {/* QR Code 邀請卡 */}
+              <button
+                onClick={() => {
+                  sfx.tap();
+                  setShowQr(true);
+                }}
+                className="w-full rounded-2xl bg-gradient-to-r from-fuchsia-600/25 via-violet-600/25 to-amber-500/25 border border-fuchsia-400/35 p-3.5 flex items-center justify-between active:scale-[0.98] transition"
+              >
+                <div className="text-left">
+                  <div className="font-black text-base text-white">點此展開 QR Code 揪朋友</div>
+                  <div className="text-xs text-white/65 mt-0.5">
+                    掃碼直接進房（房號 {room.code} • 支援最多 {MAX_PLAYERS} 人）
                   </div>
+                </div>
+                <div className="w-11 h-11 rounded-xl bg-white text-[#0b0914] flex items-center justify-center shrink-0">
+                  <QrCode className="w-6 h-6" />
+                </div>
+              </button>
 
-                  <div className="grid grid-cols-2 gap-2.5">
-                    <div className="rounded-2xl bg-black/30 border border-white/10 p-3 flex items-center justify-between">
-                      <span className="text-xs text-white/70 font-semibold">臥底人數</span>
-                      <div className="flex gap-1">
-                        {[1, 2].map((n) => (
+              {/* 極簡在線成員列（針對 16 人大局緊湊排版） */}
+              <div className="flex flex-wrap items-center gap-1.5 px-0.5">
+                {room.players.map((p) => (
+                  <div
+                    key={p.id}
+                    className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-bold border ${
+                      p.id === playerId
+                        ? 'bg-fuchsia-500/20 border-fuchsia-400/40 text-fuchsia-100'
+                        : 'bg-[#18132e] border-white/15 text-white'
+                    }`}
+                  >
+                    <span>{p.avatar}</span>
+                    <span>{p.name}</span>
+                    {p.isHost && <Crown className="w-3 h-3 text-amber-400" />}
+                  </div>
+                ))}
+              </div>
+
+              {/* 房主開局設定面板 */}
+              <section className="rounded-3xl bg-gradient-to-b from-amber-500/15 to-[#16112b] border border-amber-400/35 p-4 space-y-3.5">
+                <div className="flex items-center justify-between">
+                  <div className="flex items-center gap-2 font-black text-sm text-amber-200">
+                    <SlidersHorizontal className="w-4 h-4" />
+                    <span>本局美食題庫與規則</span>
+                  </div>
+                  <span className="text-[11px] px-2.5 py-0.5 rounded-full bg-white/10 text-white/75 font-semibold">
+                    已玩 {room.usedCount || 0} / {FOOD_WORD_BANK.length} 題
+                  </span>
+                </div>
+
+                {isHost ? (
+                  <div className="space-y-3 text-sm">
+                    <div>
+                      <label className="block text-xs text-white/60 mb-1.5 font-semibold">
+                        美食分類（預設「跨界神配對」最燒腦）
+                      </label>
+                      <select
+                        value={category}
+                        onChange={(e) => setCategory(e.target.value)}
+                        className="w-full rounded-2xl bg-black/45 border border-white/15 px-3.5 py-3 text-white font-bold focus:outline-none focus:border-amber-400"
+                      >
+                        {FOOD_CATEGORIES.map((cat) => (
+                          <option key={cat} value={cat}>
+                            {cat}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+
+                    {/* 1~4 位臥底選擇（16 人大局必備） */}
+                    <div className="rounded-2xl bg-black/30 border border-white/10 p-3 space-y-2">
+                      <div className="flex items-center justify-between">
+                        <span className="text-xs text-white/75 font-semibold">臥底人數</span>
+                        <span className="text-[11px] text-white/45">
+                          目前 {onlineCount} 人上限 {maxSpyAllowed} 位
+                        </span>
+                      </div>
+                      <div className="grid grid-cols-4 gap-2">
+                        {[1, 2, 3, 4].map((n) => (
                           <button
                             key={n}
                             type="button"
@@ -406,71 +433,59 @@ export default function App() {
                               sfx.tap();
                               setSpyCount(n);
                             }}
-                            className={`px-2.5 py-1 rounded-lg text-xs font-black ${
-                              spyCount === n ? 'bg-amber-400 text-black' : 'bg-white/10 text-white/70'
+                            className={`min-h-[40px] rounded-xl text-xs font-black transition active:scale-95 ${
+                              spyCount === n
+                                ? 'bg-amber-400 text-black shadow'
+                                : 'bg-white/10 text-white/75'
                             }`}
                           >
-                            {n}
+                            {n} 人
                           </button>
                         ))}
                       </div>
                     </div>
 
-                    <label className="rounded-2xl bg-black/30 border border-white/10 p-3 flex items-center justify-between cursor-pointer">
-                      <span className="text-xs text-white/70 font-semibold">顯示類別提示</span>
-                      <input
-                        type="checkbox"
-                        checked={showHint}
-                        onChange={(e) => setShowHint(e.target.checked)}
-                        className="w-4 h-4 accent-amber-400"
-                      />
-                    </label>
-                  </div>
+                    <div className="grid grid-cols-2 gap-2">
+                      <label className="rounded-2xl bg-black/30 border border-white/10 p-3 flex items-center justify-between cursor-pointer">
+                        <span className="text-xs text-white/80 font-semibold">顯示類別提示</span>
+                        <input
+                          type="checkbox"
+                          checked={showHint}
+                          onChange={(e) => setShowHint(e.target.checked)}
+                          className="w-4 h-4 accent-amber-400"
+                        />
+                      </label>
 
-                  <label className="rounded-2xl bg-black/30 border border-white/10 p-3 flex items-center justify-between cursor-pointer">
-                    <div>
-                      <div className="text-xs font-bold text-white/85">白板模式（4 人以上生效）</div>
-                      <div className="text-[11px] text-white/45">多 1 位完全沒題目的玩家，全程靠聽別人硬掰</div>
+                      <label className="rounded-2xl bg-black/30 border border-white/10 p-3 flex items-center justify-between cursor-pointer">
+                        <span className="text-xs text-white/80 font-semibold">白板模式(4人+)</span>
+                        <input
+                          type="checkbox"
+                          checked={allowBlank}
+                          onChange={(e) => setAllowBlank(e.target.checked)}
+                          className="w-4 h-4 accent-fuchsia-400"
+                        />
+                      </label>
                     </div>
-                    <input
-                      type="checkbox"
-                      checked={allowBlank}
-                      onChange={(e) => setAllowBlank(e.target.checked)}
-                      className="w-4 h-4 accent-fuchsia-400"
-                    />
-                  </label>
-
-                  <button
-                    onClick={handleStartGame}
-                    className="w-full py-4 rounded-2xl bg-gradient-to-r from-amber-400 via-fuchsia-500 to-violet-600 font-black text-base text-white shadow-lg active:scale-95 transition"
-                  >
-                    🍜 開始《誰是臥底》（至少 3 人）
-                  </button>
-                </div>
-              ) : (
-                <div className="rounded-2xl bg-black/30 p-4 text-center text-sm text-white/70">
-                  等待房主設定好題庫並按下開始...
-                </div>
-              )}
-            </section>
-
-            {/* 極簡在線成員列 */}
-            <div className="flex flex-wrap items-center gap-2 px-1">
-              {room.players.map((p) => (
-                <div
-                  key={p.id}
-                  className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-bold border ${
-                    p.connected
-                      ? 'bg-[#18132e] border-white/15 text-white'
-                      : 'bg-white/5 border-white/5 text-white/40'
-                  }`}
-                >
-                  <span>{p.avatar}</span>
-                  <span>{p.name}</span>
-                  {p.isHost && <Crown className="w-3 h-3 text-amber-400" />}
-                </div>
-              ))}
+                  </div>
+                ) : (
+                  <div className="rounded-2xl bg-black/30 p-4 text-center text-sm text-white/70">
+                    等待房主設定好題庫並按下發牌...
+                  </div>
+                )}
+              </section>
             </div>
+
+            {/* 底部固定開始發牌按鈕（單手拇指友善） */}
+            {isHost && (
+              <div className="sticky bottom-0 pt-2 pb-1 bg-gradient-to-t from-[#0b0914] via-[#0b0914]/95 to-transparent">
+                <button
+                  onClick={handleStartGame}
+                  className="w-full min-h-[56px] py-3.5 rounded-2xl bg-gradient-to-r from-amber-400 via-fuchsia-500 to-violet-600 font-black text-base text-white shadow-lg active:scale-95 transition"
+                >
+                  🍜 開始發牌（目前 {onlineCount} / {MAX_PLAYERS} 人）
+                </button>
+              </div>
+            )}
           </div>
         )}
 

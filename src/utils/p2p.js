@@ -42,6 +42,7 @@ class PartyP2PClient {
     this.room = null;
     this.hostConn = null;
     this.guestConns = new Map();
+    this.heartbeatTimer = null;
     this.playerId = getOrCreatePlayerId();
     this.listeners = new Set();
     this.statusListeners = new Set();
@@ -61,6 +62,37 @@ class PartyP2PClient {
     this.statusListeners.forEach((cb) => cb(msg));
   }
 
+  startHeartbeat() {
+    this.stopHeartbeat();
+    // 每 15 秒送出輕量心跳，維持 16 支手機的 WebRTC 通道活躍不斷線
+    this.heartbeatTimer = setInterval(() => {
+      if (this.isHost) {
+        for (const [pid, conn] of this.guestConns.entries()) {
+          if (conn && conn.open) {
+            try {
+              conn.send({ type: 'ping' });
+            } catch {
+              this.guestConns.delete(pid);
+            }
+          }
+        }
+      } else if (this.hostConn && this.hostConn.open) {
+        try {
+          this.hostConn.send({ type: 'ping' });
+        } catch {
+          // ignore
+        }
+      }
+    }, 15000);
+  }
+
+  stopHeartbeat() {
+    if (this.heartbeatTimer) {
+      clearInterval(this.heartbeatTimer);
+      this.heartbeatTimer = null;
+    }
+  }
+
   broadcastRoom() {
     if (!this.isHost || !this.room) return;
     const hostView = engine.sanitizeRoomForPlayer(this.room, this.playerId);
@@ -68,15 +100,20 @@ class PartyP2PClient {
 
     for (const [pid, conn] of this.guestConns.entries()) {
       if (conn && conn.open) {
-        conn.send({
-          type: 'room:update',
-          room: engine.sanitizeRoomForPlayer(this.room, pid),
-        });
+        try {
+          conn.send({
+            type: 'room:update',
+            room: engine.sanitizeRoomForPlayer(this.room, pid),
+          });
+        } catch {
+          // 單一連線異常不影響其他 15 位玩家收牌
+        }
       }
     }
   }
 
   destroy() {
+    this.stopHeartbeat();
     if (this.hostConn) {
       try {
         this.hostConn.close();
@@ -136,6 +173,7 @@ class PartyP2PClient {
           this.isHost = true;
           const hostPlayer = engine.createPlayer({ id: this.playerId, name, avatar });
           this.room = engine.createRoom(code, hostPlayer);
+          this.startHeartbeat();
 
           peer.on('connection', (conn) => this.handleIncomingGuest(conn));
           peer.on('disconnected', () => {
@@ -173,6 +211,7 @@ class PartyP2PClient {
 
     conn.on('data', (msg) => {
       if (!msg || typeof msg !== 'object' || !this.room) return;
+      if (msg.type === 'ping') return;
 
       if (msg.type === 'join') {
         const { playerId, name, avatar } = msg;
@@ -184,8 +223,12 @@ class PartyP2PClient {
           if (name && name.trim()) existing.name = name.trim().slice(0, 12);
           if (avatar) existing.avatar = avatar;
         } else {
-          if (this.room.players.length >= 16) {
-            conn.send({ type: 'join:error', error: '房間已滿（最多 16 人）！' });
+          const onlineCount = this.room.players.filter((p) => p.connected).length;
+          if (onlineCount >= engine.MAX_PLAYERS) {
+            conn.send({
+              type: 'join:error',
+              error: `房間已滿（最多同時 ${engine.MAX_PLAYERS} 人遊玩）！`,
+            });
             return;
           }
           existing = engine.createPlayer({ id: playerId, name, avatar });
@@ -194,10 +237,14 @@ class PartyP2PClient {
 
         boundPlayerId = playerId;
         this.guestConns.set(playerId, conn);
-        conn.send({
-          type: 'join:ok',
-          room: engine.sanitizeRoomForPlayer(this.room, playerId),
-        });
+        try {
+          conn.send({
+            type: 'join:ok',
+            room: engine.sanitizeRoomForPlayer(this.room, playerId),
+          });
+        } catch {
+          // ignore
+        }
         this.broadcastRoom();
         return;
       }
@@ -210,8 +257,13 @@ class PartyP2PClient {
       if (!boundPlayerId || !this.room) return;
       if (this.guestConns.get(boundPlayerId) === conn) {
         this.guestConns.delete(boundPlayerId);
-        const p = this.room.players.find((pl) => pl.id === boundPlayerId);
-        if (p) p.connected = false;
+        if (this.room.status === 'lobby') {
+          // 大廳階段斷線直接移除，避免殘留幽靈名牌
+          this.room.players = this.room.players.filter((pl) => pl.id !== boundPlayerId);
+        } else {
+          const p = this.room.players.find((pl) => pl.id === boundPlayerId);
+          if (p) p.connected = false;
+        }
         this.broadcastRoom();
       }
     };
@@ -254,7 +306,7 @@ class PartyP2PClient {
         });
 
         conn.on('data', (msg) => {
-          if (!msg || typeof msg !== 'object') return;
+          if (!msg || typeof msg !== 'object' || msg.type === 'ping') return;
           if (msg.type === 'join:ok') {
             if (!settled) {
               settled = true;
@@ -262,6 +314,7 @@ class PartyP2PClient {
               this.peer = peer;
               this.isHost = false;
               this.hostConn = conn;
+              this.startHeartbeat();
               this.listeners.forEach((cb) => cb(msg.room));
               resolve(msg.room);
             }
@@ -279,6 +332,7 @@ class PartyP2PClient {
 
         conn.on('close', () => {
           if (settled) {
+            this.stopHeartbeat();
             this.notifyStatus('與房主的連線已中斷（可能房主關閉了頁面），可重新整理或重新加入。');
           }
         });
@@ -324,6 +378,8 @@ class PartyP2PClient {
     const isActorHost = actorId === this.room.hostId;
 
     if (type === 'game:start' && isActorHost) {
+      // 開局前順手清理先前離線的玩家
+      this.room.players = this.room.players.filter((p) => p.connected);
       const res = engine.startUndercover(this.room, payload.options || {});
       if (res.error) return res;
       this.broadcastRoom();
@@ -337,6 +393,7 @@ class PartyP2PClient {
     }
 
     if (type === 'game:return_lobby' && isActorHost) {
+      this.room.players = this.room.players.filter((p) => p.connected);
       this.room.status = 'lobby';
       this.room.gameState = null;
       this.broadcastRoom();

@@ -1,5 +1,6 @@
-import { FOOD_WORD_BANK } from './undercoverFood';
+import { FOOD_WORD_BANK } from './undercoverFood.js';
 
+export const MAX_PLAYERS = 16;
 export const AVATARS = ['🍻', '🥃', '🍸', '🍷', '🥂', '🦊', '🐱', '🐶', '🐼', '🐸', '🦄', '🔥'];
 
 export function generateRoomCode() {
@@ -18,6 +19,13 @@ function shuffle(arr) {
     [copy[i], copy[j]] = [copy[j], copy[i]];
   }
   return copy;
+}
+
+export function getMaxSpyCount(playerCount) {
+  if (playerCount <= 4) return 1;
+  if (playerCount <= 7) return 2;
+  if (playerCount <= 11) return 3;
+  return 4;
 }
 
 export function createPlayer({ id, name, avatar }) {
@@ -50,11 +58,8 @@ export function startUndercover(room, options = {}) {
   const category = options.category || '跨界神配對';
   const showCategoryHint = options.showCategoryHint !== false;
   const allowBlank = Boolean(options.allowBlank) && players.length >= 4;
-  let spyCount = Number(options.spyCount) || 1;
-  if (players.length <= 4) spyCount = 1;
-  else if (spyCount > Math.floor((players.length - 1) / 2)) {
-    spyCount = Math.max(1, Math.floor((players.length - 1) / 2));
-  }
+  const maxSpy = getMaxSpyCount(players.length);
+  const spyCount = Math.max(1, Math.min(maxSpy, Number(options.spyCount) || 1));
 
   let pool =
     category === '全部隨機'
@@ -93,7 +98,6 @@ export function startUndercover(room, options = {}) {
     }
   }
 
-  // 隨機抽一位建議起始發言人（面對面直接照順時針講）
   const firstSpeakerId = participantIds[Math.floor(Math.random() * participantIds.length)];
 
   room.status = 'playing';
@@ -103,6 +107,8 @@ export function startUndercover(room, options = {}) {
     phase: 'dealt', // dealt | revealed
     category: picked.category,
     showCategoryHint,
+    spyCount,
+    hasBlank: Boolean(blankId),
     civilianWord,
     spyWord,
     roles,
@@ -123,12 +129,19 @@ export function sanitizeRoomForPlayer(room, viewerId) {
   const isRevealed = gs?.phase === 'revealed';
   const myRole = gs?.roles?.[viewerId] || null;
 
+  // 在大廳只保留在線玩家顯示，避免離線幽靈名牌干擾
+  const visiblePlayers =
+    room.status === 'lobby'
+      ? room.players.filter((p) => p.connected)
+      : room.players;
+
   return {
     code: room.code,
     hostId: room.hostId,
     status: room.status,
     usedCount: room.usedWordIds.length,
-    players: room.players.map((p) => ({
+    maxPlayers: MAX_PLAYERS,
+    players: visiblePlayers.map((p) => ({
       id: p.id,
       name: p.name,
       avatar: p.avatar,
@@ -142,6 +155,8 @@ export function sanitizeRoomForPlayer(room, viewerId) {
           phase: gs.phase,
           category: gs.showCategoryHint || isRevealed ? gs.category : '盲抽隱藏類別',
           showCategoryHint: gs.showCategoryHint,
+          spyCount: gs.spyCount,
+          hasBlank: gs.hasBlank,
           participantIds: gs.participantIds,
           firstSpeakerId: gs.firstSpeakerId,
           myWord: myRole ? myRole.word : null,
