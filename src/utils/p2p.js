@@ -41,7 +41,7 @@ class PartyP2PClient {
     this.isHost = false;
     this.room = null;
     this.hostConn = null;
-    this.guestConns = new Map(); // playerId -> DataConnection
+    this.guestConns = new Map();
     this.playerId = getOrCreatePlayerId();
     this.listeners = new Set();
     this.statusListeners = new Set();
@@ -63,11 +63,9 @@ class PartyP2PClient {
 
   broadcastRoom() {
     if (!this.isHost || !this.room) return;
-    // 更新房主自己畫面
     const hostView = engine.sanitizeRoomForPlayer(this.room, this.playerId);
     this.listeners.forEach((cb) => cb(hostView));
 
-    // 推播專屬裁切狀態給每位已連線玩家（絕不外洩別人底牌）
     for (const [pid, conn] of this.guestConns.entries()) {
       if (conn && conn.open) {
         conn.send({
@@ -107,9 +105,6 @@ class PartyP2PClient {
     this.room = null;
   }
 
-  // ==========================================
-  // 房主開房（瀏覽器即主機）
-  // ==========================================
   createRoom({ name, avatar }) {
     this.destroy();
     return new Promise((resolve, reject) => {
@@ -225,9 +220,6 @@ class PartyP2PClient {
     conn.on('error', handleDisconnect);
   }
 
-  // ==========================================
-  // 玩家掃碼／輸入房號加入
-  // ==========================================
   joinRoom({ code, name, avatar }) {
     this.destroy();
     const cleanCode = String(code || '').trim().toUpperCase();
@@ -316,9 +308,6 @@ class PartyP2PClient {
     });
   }
 
-  // ==========================================
-  // 統一操作入口（房主本地執行，玩家透過 WebRTC 送給房主）
-  // ==========================================
   sendAction(type, payload = {}) {
     if (this.isHost) {
       return this.handleAction(this.playerId, type, payload);
@@ -334,31 +323,6 @@ class PartyP2PClient {
     if (!this.room) return { error: '房間不存在' };
     const isActorHost = actorId === this.room.hostId;
 
-    if (type === 'room:cheers') {
-      const actor = this.room.players.find((p) => p.id === actorId);
-      engine.addDrink(this.room, payload.targetId, 1, `被 ${actor?.name || '朋友'} 指定乾杯 🍻`);
-      this.broadcastRoom();
-      return { ok: true };
-    }
-
-    if (type === 'room:kick' && isActorHost) {
-      const targetId = payload.targetId;
-      if (targetId && targetId !== this.room.hostId) {
-        const conn = this.guestConns.get(targetId);
-        if (conn) {
-          try {
-            conn.close();
-          } catch {
-            // ignore
-          }
-          this.guestConns.delete(targetId);
-        }
-        this.room.players = this.room.players.filter((p) => p.id !== targetId);
-        this.broadcastRoom();
-      }
-      return { ok: true };
-    }
-
     if (type === 'game:start' && isActorHost) {
       const res = engine.startUndercover(this.room, payload.options || {});
       if (res.error) return res;
@@ -366,40 +330,15 @@ class PartyP2PClient {
       return { ok: true };
     }
 
+    if (type === 'game:reveal' && isActorHost) {
+      engine.revealRound(this.room);
+      this.broadcastRoom();
+      return { ok: true };
+    }
+
     if (type === 'game:return_lobby' && isActorHost) {
       this.room.status = 'lobby';
       this.room.gameState = null;
-      this.broadcastRoom();
-      return { ok: true };
-    }
-
-    if (type === 'undercover:next_speaker') {
-      engine.advanceSpeaker(this.room);
-      this.broadcastRoom();
-      return { ok: true };
-    }
-
-    if (type === 'undercover:start_vote' && isActorHost) {
-      engine.startVoting(this.room);
-      this.broadcastRoom();
-      return { ok: true };
-    }
-
-    if (type === 'undercover:vote') {
-      if (engine.castVote(this.room, actorId, payload.targetId)) {
-        this.broadcastRoom();
-      }
-      return { ok: true };
-    }
-
-    if (type === 'undercover:finalize_vote' && isActorHost) {
-      engine.finalizeVoting(this.room);
-      this.broadcastRoom();
-      return { ok: true };
-    }
-
-    if (type === 'undercover:next_round' && isActorHost) {
-      engine.nextRound(this.room);
       this.broadcastRoom();
       return { ok: true };
     }

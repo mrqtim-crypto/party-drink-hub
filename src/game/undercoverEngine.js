@@ -26,7 +26,6 @@ export function createPlayer({ id, name, avatar }) {
     name: (name || '').trim().slice(0, 12) || '派對玩家',
     avatar: avatar || AVATARS[Math.floor(Math.random() * AVATARS.length)],
     connected: true,
-    drinks: 0,
   };
 }
 
@@ -38,29 +37,14 @@ export function createRoom(code, hostPlayer) {
     status: 'lobby', // lobby | playing
     gameState: null,
     usedWordIds: [],
-    history: [],
+    roundNumber: 0,
   };
-}
-
-export function addDrink(room, playerId, amount, reason) {
-  const p = room.players.find((pl) => pl.id === playerId);
-  if (!p) return;
-  p.drinks += amount;
-  room.history.unshift({
-    id: `${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
-    playerName: p.name,
-    avatar: p.avatar,
-    amount,
-    reason,
-    at: Date.now(),
-  });
-  if (room.history.length > 30) room.history.pop();
 }
 
 export function startUndercover(room, options = {}) {
   const players = room.players.filter((p) => p.connected);
   if (players.length < 3) {
-    return { error: '《誰是臥底》至少需要 3 位在線玩家才能開始！' };
+    return { error: '《誰是臥底》至少需要 3 位在線玩家才能發牌！' };
   }
 
   const category = options.category || '跨界神配對';
@@ -86,6 +70,7 @@ export function startUndercover(room, options = {}) {
 
   const picked = available[Math.floor(Math.random() * available.length)];
   room.usedWordIds.push(picked.id);
+  room.roundNumber += 1;
 
   const swap = Math.random() < 0.5;
   const civilianWord = swap ? picked.a : picked.b;
@@ -96,9 +81,9 @@ export function startUndercover(room, options = {}) {
   const blankId = allowBlank ? shuffledIds[spyCount] : null;
 
   const roles = {};
-  const aliveIds = [];
+  const participantIds = [];
   for (const p of players) {
-    aliveIds.push(p.id);
+    participantIds.push(p.id);
     if (spyIds.has(p.id)) {
       roles[p.id] = { role: 'spy', word: spyWord };
     } else if (p.id === blankId) {
@@ -108,186 +93,34 @@ export function startUndercover(room, options = {}) {
     }
   }
 
-  const speakingOrder = shuffle(aliveIds);
+  // 隨機抽一位建議起始發言人（面對面直接照順時針講）
+  const firstSpeakerId = participantIds[Math.floor(Math.random() * participantIds.length)];
 
   room.status = 'playing';
   room.gameState = {
-    phase: 'speaking', // speaking | voting | round_result | game_over
-    round: 1,
+    dealId: `deal-${Date.now()}`,
+    roundNumber: room.roundNumber,
+    phase: 'dealt', // dealt | revealed
     category: picked.category,
     showCategoryHint,
     civilianWord,
     spyWord,
     roles,
-    aliveIds,
-    eliminatedIds: [],
-    speakingOrder,
-    currentSpeakerIndex: 0,
-    votes: {},
-    lastResult: null,
-    winner: null,
+    participantIds,
+    firstSpeakerId,
   };
 
   return { ok: true };
 }
 
-export function advanceSpeaker(room) {
-  const gs = room.gameState;
-  if (!gs || gs.phase !== 'speaking') return;
-  if (gs.currentSpeakerIndex + 1 < gs.speakingOrder.length) {
-    gs.currentSpeakerIndex += 1;
-  } else {
-    gs.phase = 'voting';
-    gs.votes = {};
-  }
-}
-
-export function startVoting(room) {
-  const gs = room.gameState;
-  if (!gs) return;
-  gs.phase = 'voting';
-  gs.votes = {};
-}
-
-export function castVote(room, voterId, targetId) {
-  const gs = room.gameState;
-  if (!gs || gs.phase !== 'voting') return false;
-  if (!gs.aliveIds.includes(voterId) || !gs.aliveIds.includes(targetId)) return false;
-  if (voterId === targetId) return false;
-
-  gs.votes[voterId] = targetId;
-
-  const activeVoters = gs.aliveIds.filter((id) => {
-    const p = room.players.find((pl) => pl.id === id);
-    return p && p.connected;
-  });
-  if (activeVoters.every((id) => Boolean(gs.votes[id]))) {
-    finalizeVoting(room);
-  }
-  return true;
-}
-
-export function finalizeVoting(room) {
-  const gs = room.gameState;
-  if (!gs || gs.phase !== 'voting') return;
-
-  const tally = {};
-  for (const targetId of Object.values(gs.votes)) {
-    tally[targetId] = (tally[targetId] || 0) + 1;
-  }
-
-  let maxVotes = 0;
-  let topTargets = [];
-  for (const [id, count] of Object.entries(tally)) {
-    if (count > maxVotes) {
-      maxVotes = count;
-      topTargets = [id];
-    } else if (count === maxVotes) {
-      topTargets.push(id);
-    }
-  }
-
-  const drinkSummary = [];
-
-  if (topTargets.length !== 1 || maxVotes === 0) {
-    for (const id of topTargets) {
-      addDrink(room, id, 1, '臥底投票平手罰喝');
-      const p = room.players.find((pl) => pl.id === id);
-      if (p) drinkSummary.push(`${p.name} 平票各喝 1 口`);
-    }
-    gs.lastResult = {
-      tie: true,
-      tally,
-      eliminatedId: null,
-      message:
-        topTargets.length > 1
-          ? '最高票平手！平票玩家各喝 1 口，進入下一輪！'
-          : '本輪無人投票，進入下一輪！',
-      drinkSummary,
-    };
-    gs.phase = 'round_result';
-    return;
-  }
-
-  const eliminatedId = topTargets[0];
-  const eliminatedPlayer = room.players.find((p) => p.id === eliminatedId);
-  const roleInfo = gs.roles[eliminatedId];
-
-  gs.aliveIds = gs.aliveIds.filter((id) => id !== eliminatedId);
-  gs.eliminatedIds.push(eliminatedId);
-
-  if (roleInfo.role === 'spy') {
-    const penalty = gs.round === 1 ? 2 : 1;
-    addDrink(
-      room,
-      eliminatedId,
-      penalty,
-      gs.round === 1 ? '第一輪被秒抓臥底！加罰 2 杯' : '臥底被抓喝 1 杯'
-    );
-    drinkSummary.push(
-      `🕵️ ${eliminatedPlayer?.name} 是臥底！${gs.round === 1 ? '第一輪秒殺加罰 2 杯！' : '罰喝 1 杯！'}`
-    );
-  } else if (roleInfo.role === 'blank') {
-    addDrink(room, eliminatedId, 1, '白板被抓喝 1 杯');
-    drinkSummary.push(`🃏 ${eliminatedPlayer?.name} 是白板！罰喝 1 杯！`);
-  } else {
-    for (const [voterId, targetId] of Object.entries(gs.votes)) {
-      if (targetId === eliminatedId) {
-        addDrink(room, voterId, 1, `誤殺平民 ${eliminatedPlayer?.name}`);
-        const vp = room.players.find((pl) => pl.id === voterId);
-        if (vp) drinkSummary.push(`${vp.name} 投錯平民，罰喝 1 口`);
-      }
-    }
-  }
-
-  const aliveSpies = gs.aliveIds.filter((id) => gs.roles[id].role === 'spy');
-  const aliveBlanks = gs.aliveIds.filter((id) => gs.roles[id].role === 'blank');
-  const aliveCivilians = gs.aliveIds.filter((id) => gs.roles[id].role === 'civilian');
-
-  if (aliveSpies.length === 0 && aliveBlanks.length === 0) {
-    gs.winner = 'civilian';
-    gs.phase = 'game_over';
-  } else if (aliveCivilians.length <= 1 || gs.aliveIds.length <= 2) {
-    gs.winner = aliveSpies.length > 0 ? 'spy' : 'blank';
-    gs.phase = 'game_over';
-    for (const [id, info] of Object.entries(gs.roles)) {
-      if (info.role === 'civilian') {
-        addDrink(room, id, 1, '臥底成功潛伏！平民全員罰喝');
-      }
-    }
-    drinkSummary.push('🔥 臥底逆轉勝！全場平民一起喝 1 杯！');
-  } else {
-    gs.phase = 'round_result';
-  }
-
-  gs.lastResult = {
-    tie: false,
-    tally,
-    eliminatedId,
-    eliminatedRole: roleInfo.role,
-    message:
-      roleInfo.role === 'spy'
-        ? `抓到臥底！${eliminatedPlayer?.name} 出局！`
-        : roleInfo.role === 'blank'
-          ? `抓到白板！${eliminatedPlayer?.name} 出局！`
-          : `慘了！${eliminatedPlayer?.name} 是無辜平民！`,
-    drinkSummary,
-  };
-}
-
-export function nextRound(room) {
-  const gs = room.gameState;
-  if (!gs || gs.phase !== 'round_result') return;
-  gs.round += 1;
-  gs.speakingOrder = shuffle(gs.aliveIds);
-  gs.currentSpeakerIndex = 0;
-  gs.votes = {};
-  gs.phase = 'speaking';
+export function revealRound(room) {
+  if (!room.gameState) return;
+  room.gameState.phase = 'revealed';
 }
 
 export function sanitizeRoomForPlayer(room, viewerId) {
   const gs = room.gameState;
-  const isOver = gs?.phase === 'game_over';
+  const isRevealed = gs?.phase === 'revealed';
   const myRole = gs?.roles?.[viewerId] || null;
 
   return {
@@ -300,27 +133,20 @@ export function sanitizeRoomForPlayer(room, viewerId) {
       name: p.name,
       avatar: p.avatar,
       connected: p.connected,
-      drinks: p.drinks,
       isHost: p.id === room.hostId,
     })),
-    history: room.history.slice(0, 12),
     gameState: gs
       ? {
+          dealId: gs.dealId,
+          roundNumber: gs.roundNumber,
           phase: gs.phase,
-          round: gs.round,
-          category: gs.showCategoryHint || isOver ? gs.category : '盲抽隱藏類別',
+          category: gs.showCategoryHint || isRevealed ? gs.category : '盲抽隱藏類別',
           showCategoryHint: gs.showCategoryHint,
-          aliveIds: gs.aliveIds,
-          eliminatedIds: gs.eliminatedIds,
-          speakingOrder: gs.speakingOrder,
-          currentSpeakerIndex: gs.currentSpeakerIndex,
+          participantIds: gs.participantIds,
+          firstSpeakerId: gs.firstSpeakerId,
           myWord: myRole ? myRole.word : null,
-          myRoleType: isOver ? myRole?.role : myRole?.role === 'blank' ? 'blank' : 'hidden',
-          votedPlayerIds: Object.keys(gs.votes),
-          myVote: gs.votes[viewerId] || null,
-          lastResult: gs.lastResult,
-          winner: gs.winner,
-          revealAll: isOver
+          myIsBlank: myRole?.role === 'blank',
+          revealAll: isRevealed
             ? {
                 civilianWord: gs.civilianWord,
                 spyWord: gs.spyWord,
