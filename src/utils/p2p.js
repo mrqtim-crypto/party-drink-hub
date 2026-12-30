@@ -15,10 +15,10 @@ const ICE_CONFIG = {
 };
 
 export function getOrCreatePlayerId() {
-  let id = localStorage.getItem(PLAYER_ID_KEY);
+  let id = sessionStorage.getItem(PLAYER_ID_KEY);
   if (!id) {
     id = `p-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
-    localStorage.setItem(PLAYER_ID_KEY, id);
+    sessionStorage.setItem(PLAYER_ID_KEY, id);
   }
   return id;
 }
