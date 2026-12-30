@@ -1,29 +1,28 @@
 import React, { useEffect, useState } from 'react';
-import { X, Copy, Check, Wifi } from 'lucide-react';
+import QRCode from 'qrcode';
+import { X, Copy, Check } from 'lucide-react';
 
-export default function QrModal({ roomCode, lanIp, serverPort, onClose }) {
+export default function QrModal({ roomCode, onClose }) {
   const [qrDataUrl, setQrDataUrl] = useState('');
   const [shareUrl, setShareUrl] = useState('');
   const [copied, setCopied] = useState(false);
 
   useEffect(() => {
-    const { protocol, hostname, port, origin } = window.location;
-    let base = origin;
-    // 若在電腦本機以 localhost 開啟，自動替換成區網 IP，讓同 Wi-Fi 手機掃 QR 就能連
-    if ((hostname === 'localhost' || hostname === '127.0.0.1') && lanIp && lanIp !== 'localhost') {
-      const targetPort = port || String(serverPort || 3000);
-      base = `${protocol}//${lanIp}:${targetPort}`;
-    }
-    const url = `${base}/?room=${roomCode}`;
+    const base = `${window.location.origin}${window.location.pathname}`;
+    const url = `${base}?room=${roomCode}`;
     setShareUrl(url);
 
-    fetch(`/api/qrcode?url=${encodeURIComponent(url)}`)
-      .then((r) => r.json())
-      .then((data) => {
-        if (data.dataUrl) setQrDataUrl(data.dataUrl);
-      })
+    QRCode.toDataURL(url, {
+      width: 320,
+      margin: 2,
+      color: {
+        dark: '#0b0914',
+        light: '#ffffff',
+      },
+    })
+      .then((dataUrl) => setQrDataUrl(dataUrl))
       .catch(() => {});
-  }, [roomCode, lanIp, serverPort]);
+  }, [roomCode]);
 
   const handleCopy = async () => {
     try {
@@ -31,7 +30,7 @@ export default function QrModal({ roomCode, lanIp, serverPort, onClose }) {
       setCopied(true);
       setTimeout(() => setCopied(false), 1800);
     } catch {
-      // fallback
+      // ignore
     }
   };
 
@@ -53,7 +52,7 @@ export default function QrModal({ roomCode, lanIp, serverPort, onClose }) {
         </button>
 
         <div className="text-sm font-medium text-fuchsia-300 tracking-wider uppercase mb-1">
-          掃碼秒進派對房
+          掃碼秒進《誰是臥底》
         </div>
         <div className="text-4xl font-black tracking-[0.22em] text-white mb-4">
           {roomCode}
@@ -78,13 +77,6 @@ export default function QrModal({ roomCode, lanIp, serverPort, onClose }) {
           {copied ? <Check className="w-5 h-5" /> : <Copy className="w-5 h-5" />}
           {copied ? '已複製邀請連結！' : '複製房間連結'}
         </button>
-
-        {(window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1') && (
-          <div className="mt-3 flex items-center justify-center gap-1.5 text-xs text-amber-300/90">
-            <Wifi className="w-3.5 h-3.5 shrink-0" />
-            <span>本機模式：請確認朋友手機連在同一個 Wi-Fi</span>
-          </div>
-        )}
       </div>
     </div>
   );

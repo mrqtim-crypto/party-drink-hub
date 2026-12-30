@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { Eye, EyeOff, Vote, ArrowRight, RotateCcw, Crown, Utensils } from 'lucide-react';
 import { sfx } from '../utils/sound';
 
-export default function UndercoverGame({ room, playerId, isHost, socket, onReplay, onReturnLobby }) {
+export default function UndercoverGame({ room, playerId, isHost, client, onReplay, onReturnLobby }) {
   const gs = room.gameState;
   const [hideWord, setHideWord] = useState(false);
 
@@ -14,7 +14,7 @@ export default function UndercoverGame({ room, playerId, isHost, socket, onRepla
   const handleVote = (targetId) => {
     if (!isAlive || gs.myVote || targetId === playerId) return;
     sfx.tap();
-    socket.emit('undercover:vote', { targetId });
+    client.sendAction('undercover:vote', { targetId });
   };
 
   return (
@@ -32,9 +32,7 @@ export default function UndercoverGame({ room, playerId, isHost, socket, onRepla
         </div>
         <div className="text-right">
           <div className="text-xs text-white/60">第 {gs.round} 回合</div>
-          <div className="text-sm font-bold text-fuchsia-300">
-            存活 {gs.aliveIds.length} 人
-          </div>
+          <div className="text-sm font-bold text-fuchsia-300">存活 {gs.aliveIds.length} 人</div>
         </div>
       </div>
 
@@ -82,7 +80,6 @@ export default function UndercoverGame({ room, playerId, isHost, socket, onRepla
             </p>
           </div>
 
-          {/* 發言順序清單 */}
           <div className="flex flex-wrap gap-2 justify-center">
             {gs.speakingOrder.map((id, idx) => {
               const p = playerMap[id];
@@ -111,7 +108,7 @@ export default function UndercoverGame({ room, playerId, isHost, socket, onRepla
               <button
                 onClick={() => {
                   sfx.tap();
-                  socket.emit('undercover:next_speaker');
+                  client.sendAction('undercover:next_speaker');
                 }}
                 className="flex-1 py-4 rounded-2xl bg-gradient-to-r from-fuchsia-600 to-violet-600 font-bold text-white flex items-center justify-center gap-2 active:scale-95 transition"
               >
@@ -125,7 +122,7 @@ export default function UndercoverGame({ room, playerId, isHost, socket, onRepla
               <button
                 onClick={() => {
                   sfx.tap();
-                  socket.emit('undercover:start_vote');
+                  client.sendAction('undercover:start_vote');
                 }}
                 className="px-4 py-4 rounded-2xl bg-white/10 text-white/80 font-bold text-sm active:scale-95"
               >
@@ -189,7 +186,7 @@ export default function UndercoverGame({ room, playerId, isHost, socket, onRepla
             <button
               onClick={() => {
                 sfx.tap();
-                socket.emit('undercover:finalize_vote');
+                client.sendAction('undercover:finalize_vote');
               }}
               className="w-full py-3.5 rounded-2xl bg-amber-500/20 border border-amber-400/40 text-amber-200 font-bold text-sm active:scale-95"
             >
@@ -219,7 +216,7 @@ export default function UndercoverGame({ room, playerId, isHost, socket, onRepla
             <button
               onClick={() => {
                 sfx.tap();
-                socket.emit('undercover:next_round');
+                client.sendAction('undercover:next_round');
               }}
               className="w-full py-4 rounded-2xl bg-gradient-to-r from-fuchsia-600 to-violet-600 font-bold text-white active:scale-95"
             >
@@ -264,7 +261,6 @@ export default function UndercoverGame({ room, playerId, isHost, socket, onRepla
             </div>
           )}
 
-          {/* 所有人身份揭曉 */}
           <div className="space-y-2">
             <div className="text-xs text-white/50 font-semibold">全員身分揭曉</div>
             <div className="grid grid-cols-2 gap-2">
@@ -303,7 +299,7 @@ export default function UndercoverGame({ room, playerId, isHost, socket, onRepla
                 onClick={onReturnLobby}
                 className="px-4 py-4 rounded-2xl bg-white/10 font-bold text-sm active:scale-95"
               >
-                換遊戲
+                回大廳
               </button>
             </div>
           )}
