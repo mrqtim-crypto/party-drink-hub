@@ -3,7 +3,6 @@ import {
   QrCode,
   Users,
   LogOut,
-  Beer,
   Crown,
   Utensils,
   ArrowLeft,
@@ -288,7 +287,6 @@ export default function App() {
   // ==========================================
   // 畫面二：房間大廳 / 遊戲進行中
   // ==========================================
-  const sortedByDrinks = [...room.players].sort((a, b) => b.drinks - a.drinks);
   const onlineCount = room.players.filter((p) => p.connected).length;
 
   return (
@@ -456,68 +454,23 @@ export default function App() {
               )}
             </section>
 
-            {/* 玩家名單 & 今晚酒王榜 */}
-            <section className="rounded-3xl bg-white/5 border border-white/10 p-4 space-y-3">
-              <div className="flex items-center justify-between">
-                <div className="text-sm font-bold flex items-center gap-1.5">
-                  <Beer className="w-4 h-4 text-amber-400" />
-                  <span>派對成員 & 今晚酒王榜</span>
+            {/* 極簡在線成員列 */}
+            <div className="flex flex-wrap items-center gap-2 px-1">
+              {room.players.map((p) => (
+                <div
+                  key={p.id}
+                  className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-bold border ${
+                    p.connected
+                      ? 'bg-[#18132e] border-white/15 text-white'
+                      : 'bg-white/5 border-white/5 text-white/40'
+                  }`}
+                >
+                  <span>{p.avatar}</span>
+                  <span>{p.name}</span>
+                  {p.isHost && <Crown className="w-3 h-3 text-amber-400" />}
                 </div>
-                <span className="text-[11px] text-white/45">點 🍻 可現場加杯</span>
-              </div>
-
-              <div className="grid grid-cols-2 gap-2">
-                {sortedByDrinks.map((p) => (
-                  <div
-                    key={p.id}
-                    className={`rounded-2xl px-3 py-2.5 border flex items-center justify-between gap-1 ${
-                      p.connected
-                        ? 'bg-[#18132e] border-white/10'
-                        : 'bg-white/5 border-white/5 opacity-45'
-                    }`}
-                  >
-                    <div className="min-w-0 flex items-center gap-2">
-                      <span className="text-xl shrink-0">{p.avatar}</span>
-                      <div className="min-w-0">
-                        <div className="text-xs font-bold truncate flex items-center gap-1">
-                          {p.isHost && <Crown className="w-3 h-3 text-amber-400 shrink-0" />}
-                          <span className="truncate">{p.name}</span>
-                        </div>
-                        <div className="text-[11px] text-amber-300 font-semibold">
-                          已喝 {p.drinks} 杯
-                        </div>
-                      </div>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        sfx.tap();
-                        partyClient.sendAction('room:cheers', { targetId: p.id });
-                      }}
-                      className="px-2 py-1 rounded-lg bg-amber-500/20 text-xs active:scale-90 shrink-0"
-                      title="指定乾杯 +1"
-                    >
-                      🍻
-                    </button>
-                  </div>
-                ))}
-              </div>
-            </section>
-
-            {/* 最新乾杯紀錄 */}
-            {room.history?.length > 0 && (
-              <section className="rounded-2xl bg-white/5 border border-white/10 p-3.5 space-y-1.5">
-                <div className="text-xs font-bold text-white/50">📜 最近乾杯紀錄</div>
-                {room.history.slice(0, 5).map((h) => (
-                  <div key={h.id} className="text-xs text-white/80 flex items-center justify-between">
-                    <span className="truncate">
-                      {h.avatar} <b>{h.playerName}</b>：{h.reason}
-                    </span>
-                    <span className="text-amber-300 font-bold shrink-0 ml-2">+{h.amount}杯</span>
-                  </div>
-                ))}
-              </section>
-            )}
+              ))}
+            </div>
           </div>
         )}
 
